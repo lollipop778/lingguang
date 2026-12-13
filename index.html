@@ -352,6 +352,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hira
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 
+// ── 演示模式：?demo=1 打开即为干净、无限制状态 ──────────
+// 状态持久化在本机，这样"添加到主屏幕"后用 / 打开也仍是演示模式
+if(new URLSearchParams(location.search).get('demo')==='1'){
+  Object.keys(localStorage).filter(k=>k.indexOf('lingguang_')===0).forEach(k=>localStorage.removeItem(k));
+  localStorage.setItem('lingguang_demo_mode','1');
+  localStorage.setItem('lingguang_demo_cleaned','1');
+}
+const DEMO = localStorage.getItem('lingguang_demo_mode')==='1';
+
 let inspirations = JSON.parse(localStorage.getItem('lingguang_data') || '[]');
 let settings = JSON.parse(localStorage.getItem('lingguang_settings') || '{"overloadThreshold":5}');
 let isProcessing = false, isLiveMode = false;
@@ -1100,9 +1109,9 @@ async function renderMe(){
       <div id="personaBox"><span style="font-size:12px;color:var(--faint)">记录灵感后 AI 会分析你的创作人设</span></div>
     </div>
 
-    ${activated()
-      ? `<div class="card-box"><div class="cb-title">使用权限</div><div class="hint">已激活，可无限使用。</div></div>`
-      : `<div class="card-box"><div class="cb-title">免费额度</div><div class="hint">已用 ${usageN()} / ${freeLimit()} 次。用完后输入授权码即可继续。</div><button class="save" onclick="openAccess()">输入授权码</button></div>`}
+    ${DEMO
+      ? `<div class="card-box"><div class="cb-title">演示模式</div><div class="hint">已清空本机数据，AI 调用无限制，不会弹授权码。</div><button class="save" onclick="exitDemo()">退出演示模式</button></div>`
+      : (activated() ? `<div class="card-box"><div class="cb-title">使用权限</div><div class="hint">已激活，可无限使用。</div></div>` : '')}
 
     <div class="card-box">
       <div class="cb-title">版本 ${APP_VERSION}</div>
@@ -1296,22 +1305,22 @@ function renderSyncBox(){
 // ── 用量控制 + 授权码 ─────────────────
 function usageN(){ return parseInt(localStorage.getItem('lingguang_usage')||'0'); }
 function activated(){ return localStorage.getItem('lingguang_activated')==='1'; }
-function freeLimit(){ return settings.freeLimit||20; }
+function freeLimit(){ return 999999; }   // 项目已停，不再做商业化限制；演示时任何容器都不会弹授权码
 function guardAI(){
-  if(activated()) return true;
+  if(DEMO||activated()) return true;
   if(usageN()<freeLimit()) return true;
   openAccess();
   return false;
 }
 function bumpUsage(){
-  if(activated()) return;
+  if(DEMO||activated()) return;
   localStorage.setItem('lingguang_usage',String(usageN()+1));
 }
 function openAccess(){
   $('#pushSheet').innerHTML=`
     <button class="sh-x" onclick="closeMask('#pushMask')">×</button>
     <h3>免费次数用完了</h3>
-    <div class="sh-sub">已免费使用 ${freeLimit()} 次，输入授权码继续</div>
+    <div class="sh-sub">输入授权码即可激活</div>
     <div class="ed-field">
       <label>授权码</label>
       <input class="ed-in" id="accessCode" placeholder="LG-XXXX-XXXX" autocomplete="off">
@@ -1340,6 +1349,11 @@ async function submitAccess(){
   }catch(e){ showToast('验证失败：'+e.message); }
 }
 
+function exitDemo(){
+  if(!confirm('退出演示模式？会清空这台设备上的灵光数据并恢复普通模式。')) return;
+  Object.keys(localStorage).filter(k=>k.indexOf('lingguang_')===0).forEach(k=>localStorage.removeItem(k));
+  location.href='./';
+}
 function showChangelog(){
   $('#pushSheet').innerHTML=`
     <button class="sh-x" onclick="closeMask('#pushMask')">×</button>
