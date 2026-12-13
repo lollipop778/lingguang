@@ -352,14 +352,28 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hira
 const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 
-// ── 演示模式：?demo=1 打开即为干净、无限制状态 ──────────
-// 状态持久化在本机，这样"添加到主屏幕"后用 / 打开也仍是演示模式
+// ── 演示模式：独立数据分身，绝不碰真实数据 ──────────────
+// 原理：演示态下把所有 lingguang_* 的读写重定向到 lingguang_dv_*，
+// 两套数据物理隔离。?demo=1 只清"分身"，原灵感一根不动。
+const _lsGet = localStorage.getItem.bind(localStorage);
+const _lsSet = localStorage.setItem.bind(localStorage);
+const _lsRem = localStorage.removeItem.bind(localStorage);
+const _DEMO_FLAG = '__lg_demo_on';          // 不参与映射，作为总开关
+const _DEMO_PREFIX = 'lingguang_dv_';
+const _lsMap = k => (typeof k==='string' && k.indexOf('lingguang_')===0 && k.indexOf(_DEMO_PREFIX)!==0)
+  ? _DEMO_PREFIX + k.slice('lingguang_'.length) : k;
+
 if(new URLSearchParams(location.search).get('demo')==='1'){
-  Object.keys(localStorage).filter(k=>k.indexOf('lingguang_')===0).forEach(k=>localStorage.removeItem(k));
-  localStorage.setItem('lingguang_demo_mode','1');
-  localStorage.setItem('lingguang_demo_cleaned','1');
+  Object.keys(localStorage).filter(k=>k.indexOf(_DEMO_PREFIX)===0).forEach(k=>_lsRem(k));
+  _lsSet(_DEMO_FLAG,'1');
 }
-const DEMO = localStorage.getItem('lingguang_demo_mode')==='1';
+const DEMO = _lsGet(_DEMO_FLAG)==='1';
+if(DEMO){
+  // 覆盖读写，整站所有 lingguang_ 键自动落到分身命名空间
+  localStorage.getItem    = k => _lsGet(_lsMap(k));
+  localStorage.setItem    = (k,v) => _lsSet(_lsMap(k), v);
+  localStorage.removeItem = k => _lsRem(_lsMap(k));
+}
 
 let inspirations = JSON.parse(localStorage.getItem('lingguang_data') || '[]');
 let settings = JSON.parse(localStorage.getItem('lingguang_settings') || '{"overloadThreshold":5}');
@@ -1110,7 +1124,7 @@ async function renderMe(){
     </div>
 
     ${DEMO
-      ? `<div class="card-box"><div class="cb-title">演示模式</div><div class="hint">已清空本机数据，AI 调用无限制，不会弹授权码。</div><button class="save" onclick="exitDemo()">退出演示模式</button></div>`
+      ? `<div class="card-box"><div class="cb-title">演示模式</div><div class="hint">用的是独立的一份演示数据，跟你原来的灵感完全分开。AI 调用无限制。</div><button class="save" onclick="exitDemo()">退出演示模式（原数据还在）</button></div>`
       : (activated() ? `<div class="card-box"><div class="cb-title">使用权限</div><div class="hint">已激活，可无限使用。</div></div>` : '')}
 
     <div class="card-box">
@@ -1350,8 +1364,9 @@ async function submitAccess(){
 }
 
 function exitDemo(){
-  if(!confirm('退出演示模式？会清空这台设备上的灵光数据并恢复普通模式。')) return;
-  Object.keys(localStorage).filter(k=>k.indexOf('lingguang_')===0).forEach(k=>localStorage.removeItem(k));
+  if(!confirm('退出演示模式？只清掉演示用的内容，你原来的灵感不受影响。')) return;
+  Object.keys(localStorage).filter(k=>k.indexOf(_DEMO_PREFIX)===0).forEach(k=>_lsRem(k));
+  _lsRem(_DEMO_FLAG);
   location.href='./';
 }
 function showChangelog(){
